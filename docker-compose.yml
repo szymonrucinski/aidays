@@ -1,0 +1,137 @@
+services:
+  # =========================================================================
+  # 1. STT: Speech-to-Text (Whisper large-v3-turbo via vLLM)
+  #    OpenAI-compatible: POST /v1/audio/transcriptions
+  # =========================================================================
+  stt:
+    build:
+      context: .
+      dockerfile: Dockerfile.stt-vllm
+    image: vllm-whisper-stt:latest
+    container_name: vllm-whisper-stt
+    ipc: host
+    shm_size: "4g"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ports:
+      - "8090:8090"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - HF_TOKEN=${HF_TOKEN:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8090/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # =========================================================================
+  # 2. LLM: Qwen3.5-4B-NVFP4 via vLLM
+  #    OpenAI-compatible: POST /v1/chat/completions
+  # =========================================================================
+  llm:
+    build:
+      context: .
+      dockerfile: Dockerfile.llm-vllm
+    image: vllm-qwen35-4b:latest
+    container_name: vllm-qwen35-4b
+    ipc: host
+    shm_size: "16g"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ports:
+      - "8001:8000"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - HF_TOKEN=${HF_TOKEN:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # =========================================================================
+  # 3. TTS: Qwen3-TTS-12Hz-1.7B-CustomVoice via vLLM-Omni
+  #    OpenAI-compatible: POST /v1/audio/speech
+  # =========================================================================
+  tts:
+    build:
+      context: .
+      dockerfile: Dockerfile.tts
+    image: vllm-dgx-spark-tts:latest
+    container_name: qwen3-tts
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ports:
+      - "8091:8091"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - HF_TOKEN=${HF_TOKEN:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8091/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # =========================================================================
+  # 4. Web UI: CSEM voice chat interface (Next.js)
+  #    http://localhost:3000
+  # =========================================================================
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    image: vllm-dgx-spark-web:latest
+    container_name: csem-voice-ui
+    ports:
+      - "3333:3000"
+    environment:
+      - STT_URL=http://stt:8090
+      - LLM_URL=http://llm:8000
+      - TTS_URL=http://tts:8091
+    depends_on:
+      stt:
+        condition: service_started
+      llm:
+        condition: service_started
+      tts:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.env.NODE_TLS_REJECT_UNAUTHORIZED='0';fetch('https://localhost:3000').then(r=>{process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  hf-cache:

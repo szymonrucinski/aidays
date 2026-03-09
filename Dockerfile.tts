@@ -1,0 +1,32 @@
+# =============================================================================
+# Qwen3-TTS with faster-qwen3-tts (CUDA graphs) for DGX Spark (ARM64/SM121)
+# Model: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+#
+# Uses vLLM nightly as base for ARM64 CUDA PyTorch, then installs
+# faster-qwen3-tts on top for CUDA graph accelerated inference.
+# =============================================================================
+
+FROM vllm/vllm-openai:nightly-aarch64
+
+LABEL maintainer="srn"
+LABEL description="Qwen3-TTS with CUDA graph acceleration on DGX Spark"
+
+ENV HF_HOME=/root/.cache/huggingface
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg libsndfile1 curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install faster-qwen3-tts
+RUN pip install faster-qwen3-tts soundfile
+
+# Copy our OpenAI-compatible server wrapper
+COPY tts_server.py /app/tts_server.py
+
+WORKDIR /app
+
+EXPOSE 8091
+
+ENTRYPOINT []
+CMD ["python3", "tts_server.py"]

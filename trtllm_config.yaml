@@ -1,0 +1,5 @@
+# TensorRT-LLM extra config for DGX Spark (GB10)
+kv_cache_config:
+  free_gpu_memory_fraction: 0.80
+
+max_beam_width: 1

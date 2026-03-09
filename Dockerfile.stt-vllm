@@ -1,0 +1,34 @@
+# =============================================================================
+# Speech-to-Text via vLLM (Whisper large-v3-turbo)
+# NVIDIA DGX Spark (GB10 / SM121 / ARM64 Blackwell)
+#
+# Uses vLLM's native Whisper support with OpenAI-compatible API:
+#   POST /v1/audio/transcriptions
+# =============================================================================
+
+FROM vllm/vllm-openai:cu130-nightly
+
+LABEL maintainer="srn"
+LABEL description="vLLM Whisper STT on DGX Spark (GB10/SM121)"
+
+ENV HF_HOME=/root/.cache/huggingface
+
+# Install ffmpeg + libsndfile for audio preprocessing, soundfile for vLLM STT
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir soundfile librosa
+
+EXPOSE 8090
+
+ENTRYPOINT ["vllm", "serve"]
+CMD [ \
+    "openai/whisper-large-v3-turbo", \
+    "--host", "0.0.0.0", \
+    "--port", "8090", \
+    "--dtype", "float16", \
+    "--max-model-len", "448", \
+    "--gpu-memory-utilization", "0.10", \
+    "--enforce-eager", \
+    "--trust-remote-code" \
+]

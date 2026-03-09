@@ -1,0 +1,31 @@
+# =============================================================================
+# vLLM Docker Image for NVIDIA DGX Spark (GB10 / SM121 / ARM64 Blackwell)
+# Model: Qwen/Qwen3.5-4B with FP8 quantization
+#
+# Uses vLLM cu130-nightly for Blackwell GPU support (SM121)
+# OpenAI-compatible: POST /v1/chat/completions
+# =============================================================================
+
+FROM vllm/vllm-openai:cu130-nightly
+
+LABEL maintainer="srn"
+LABEL description="vLLM on DGX Spark (GB10/SM121) for Qwen3.5-4B FP8"
+
+ENV HF_HOME=/root/.cache/huggingface
+EXPOSE 8000
+
+ENTRYPOINT ["vllm", "serve"]
+CMD [ \
+    "Qwen/Qwen3.5-4B", \
+    "--quantization", "fp8", \
+    "--host", "0.0.0.0", \
+    "--port", "8000", \
+    "--dtype", "auto", \
+    "--max-model-len", "32768", \
+    "--gpu-memory-utilization", "0.40", \
+    "--trust-remote-code", \
+    "--language-model-only", \
+    "--enable-prefix-caching", \
+    "--enforce-eager", \
+    "--reasoning-parser", "qwen3" \
+]
